@@ -14,15 +14,19 @@ jobs:
       - name: Download files
         run: |
           H1="aesthetic-sundae-a86030.netlify.app"
-          H2="6b204b89c0da50a57321a70a--aesthetic-sundae-a86030.netlify.app"
           for f in index.html manifest.json sw.js icon-192.png icon-512.png; do
-            curl -fSL "https://${H1}/$f" -o "$f" || curl -fSL "https://${H2}/$f" -o "$f"
+            if curl -fSL "https://${H1}/$f" -o "$f"; then
+              echo "OK: $f"
+            else
+              echo "MISSING: $f"
+              rm -f "$f"
+            fi
           done
           ls -la
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add index.html manifest.json sw.js icon-192.png icon-512.png
-          git commit -m "Add game files from Netlify"
+          git add -A
+          git commit -m "Add game files from Netlify" || echo "Nothing to commit"
           git push
