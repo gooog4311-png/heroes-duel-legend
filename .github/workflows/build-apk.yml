@@ -28,6 +28,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup fixed debug keystore
+        run: |
+          mkdir -p ~/.android
+          echo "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" | base64 -d > ~/.android/debug.keystore
+
       - name: Prepare web assets
         run: |
           mkdir -p www
@@ -42,8 +47,9 @@ jobs:
           npx cap init "مبارزة الأبطال" "com.heroesduel.legend" --web-dir www
           npx cap add android
 
-      - name: Apply game icon and build APK
+      - name: Set versionCode, apply icon, and build APK
         run: |
+          sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/" android/app/build.gradle
           if [ -f icon-512.png ]; then
             rm -f android/app/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml
             for dir in android/app/src/main/res/mipmap-*; do
