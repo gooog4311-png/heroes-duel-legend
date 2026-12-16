@@ -3017,22 +3017,22 @@
             ]
           },
           {
-            title: "⚖️ مذبح التضحية والقوة",
-            desc: "مذبح قديم يمنح القوة لمن يجرؤ على المخاطرة:",
+            title: "⚖️ اختبار القوة والمخاطرة",
+            desc: "ينبوع قديم يمنح القوة لمن يجرؤ على المخاطرة:",
             choices: [
               {
-                label: "🔥 ضحِّ بـ 15% من صحتك مقابل +5 ضرر دائم للمغامرة",
+                label: "🔥 بادل 15% من صحتك مقابل +5 ضرر دائم للمغامرة",
                 disabled: () => heroHp <= 25,
                 run: () => {
                   const costHp = Math.max(10, Math.floor(heroHp * 0.15));
                   heroHp = Math.max(1, heroHp - costHp);
                   bonusDamage += 5;
                   playSkill2Sound();
-                  proceedAfterEvent("ضحّيت بـ " + costHp + " صحة وحصلت على +5 ضرر للمغامرة!");
+                  proceedAfterEvent("بادلت " + costHp + " صحة وحصلت على +5 ضرر للمغامرة!");
                 }
               },
               {
-                label: "✨ صلِّ للشفاء (+20 صحة و+1 طاقة)",
+                label: "✨ اشرب من الينبوع للشفاء (+20 صحة و+1 طاقة)",
                 disabled: () => false,
                 run: () => {
                   heroHp = Math.min(heroMaxHp, heroHp + 20);
