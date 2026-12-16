@@ -1005,8 +1005,6 @@
         </div>
       </div>
 
-      <div id="startHeroSelect" class="hero-select-grid" role="radiogroup" aria-label="اختر شخصية البطل قبل بدء المغامرة"></div>
-
       <div class="start-actions">
         <button type="button" id="claimDailyBtn" class="choice-btn gold-border" style="text-align:center;">
           🎁 استلم المكافأة اليومية (+30 ذهب)
@@ -1025,6 +1023,12 @@
         </button>
         <button type="button" id="startSeason2Btn" class="choice-btn purple-border" style="text-align:center;">
           👑 ابدأ الموسم الثاني: إنقاذ الأميرة (المستويات 11 إلى 20)
+        </button>
+        <button type="button" id="startSeason3Btn" class="choice-btn purple-border" style="text-align:center;">
+          🌑 ابدأ الموسم الثالث: عصر الظلام (المستويات 21 إلى 30)
+        </button>
+        <button type="button" id="startSeason4Btn" class="choice-btn gold-border" style="text-align:center;">
+          ❄️ ابدأ الموسم الرابع: مملكة الجليد الأبدية (المستويات 31 إلى 40)
         </button>
       </div>
     </section>
@@ -2082,12 +2086,13 @@
 
       const startScreen = document.getElementById("startScreen");
       const startHeroArt = document.getElementById("startHeroArt");
-      const startHeroSelect = document.getElementById("startHeroSelect");
       const claimDailyBtn = document.getElementById("claimDailyBtn");
       const resumeRunBtn = document.getElementById("resumeRunBtn");
       const startTutorialBtn = document.getElementById("startTutorialBtn");
       const startDirectBtn = document.getElementById("startDirectBtn");
       const startSeason2Btn = document.getElementById("startSeason2Btn");
+      const startSeason3Btn = document.getElementById("startSeason3Btn");
+      const startSeason4Btn = document.getElementById("startSeason4Btn");
       const battleContainer = document.getElementById("battleContainer");
 
       const tutorialBanner = document.getElementById("tutorialBanner");
@@ -4181,7 +4186,7 @@
         };
 
         if (activeShopTab === "heroes") {
-          addSection("شخصيات الأبطال (6 أبطال):");
+          addSection("شخصيات الأبطال (11 بطلًا):");
           const clsGrid = document.createElement("div");
           clsGrid.className = "stack-list";
           Object.values(CLASSES).forEach((c, idx) => {
@@ -4209,7 +4214,7 @@
               : canAfford
               ? "متاح للشراء مقابل " + c.cost + " ذهب"
               : "مقفل، يحتاج " + c.cost + " ذهب ورصيدك " + saveData.gold + " ذهب";
-            btn.setAttribute("aria-label", "بطل " + (idx + 1) + " من 6: " + c.name + "، " + srState + ". " + c.desc);
+            btn.setAttribute("aria-label", "بطل " + (idx + 1) + " من " + Object.values(CLASSES).length + ": " + c.name + "، " + srState + ". " + c.desc);
 
             btn.addEventListener("click", () => {
               if (active) {
@@ -4232,7 +4237,6 @@
               if (inMidBattle) heroHp = Math.max(1, Math.round(heroMaxHp * hpRatio));
               playCoinBuySound();
               renderShop();
-              renderStartHeroSelector();
               announceSR("تم اختيار بطل " + c.name + ".", true);
               if (battleState !== "start") updateUI("تم تفعيل شخصية " + c.name + "!", "تم تحديث إحصائيات البطل بنجاح.", "", false);
             });
@@ -4397,7 +4401,7 @@
               : canAfford
               ? "متاح للشراء مقابل " + s.cost + " ذهب"
               : "مقفل، يحتاج " + s.cost + " ذهب ورصيدك " + saveData.gold + " ذهب";
-            btn.setAttribute("aria-label", "سيف " + (idx + 1) + " من 10: " + s.name + "، " + srState + "، يضيف " + s.dmg + " ضرر. " + s.desc);
+            btn.setAttribute("aria-label", "سيف " + (idx + 1) + " من " + SWORDS.length + ": " + s.name + "، " + srState + "، يضيف " + s.dmg + " ضرر. " + s.desc);
 
             btn.addEventListener("click", () => {
               if (active) {
@@ -4507,7 +4511,6 @@
               applyScreenReaderModeUI();
               updateResumeBtnUI();
               renderAchievements();
-              renderStartHeroSelector();
               showToast("✅ تم استيراد التقدم بنجاح!");
               announceSR("تم استيراد التقدم بنجاح.", true);
             } else {
@@ -4936,6 +4939,8 @@
       startTutorialBtn.addEventListener("click", () => beginAdventure(true));
       startDirectBtn.addEventListener("click", () => beginAdventure(false, 0));
       startSeason2Btn.addEventListener("click", () => beginAdventure(false, 10));
+      startSeason3Btn.addEventListener("click", () => beginAdventure(false, 20));
+      startSeason4Btn.addEventListener("click", () => beginAdventure(false, 30));
       skipTutorialBtn.addEventListener("click", () => {
         tutorialStep = 0;
         updateButtonsState();
@@ -4980,45 +4985,10 @@
         }
       });
 
-      function renderStartHeroSelector() {
-        startHeroSelect.innerHTML = "";
-        Object.values(CLASSES).forEach((c) => {
-          const unlocked = saveData.unlockedClasses.indexOf(c.id) !== -1;
-          const active = saveData.activeClass === c.id;
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "hero-select-card";
-          btn.setAttribute("role", "radio");
-          btn.setAttribute("aria-checked", String(active));
-          const statusLabel = active ? "✅ مُختار" : unlocked ? "اضغط للاختيار" : "🔒 " + c.cost + " ذهب";
-          btn.setAttribute("aria-label", "بطل " + (Object.values(CLASSES).indexOf(c) + 1) + " من 6: " + c.name + "، " + statusLabel + "، " + c.desc);
-          btn.innerHTML = `<img src="${HERO_ART[c.id]}" alt="" aria-hidden="true" /><strong aria-hidden="true">${c.name}</strong><span aria-hidden="true">${statusLabel}</span>`;
-          btn.addEventListener("click", () => {
-            if (!unlocked) {
-              if (saveData.gold < c.cost) {
-                showToast("تحتاج إلى " + c.cost + " ذهب لفتح " + c.name + "!");
-                announceSR("لا يوجد ذهب كافٍ لفتح " + c.name + "، تحتاج إلى " + c.cost + " ذهب.", true);
-                return;
-              }
-              saveData.gold -= c.cost;
-              saveData.unlockedClasses.push(c.id);
-              goldDisplay.textContent = "🪙 " + saveData.gold + " ذهب";
-            }
-            saveData.activeClass = c.id;
-            persistSave();
-            playCoinBuySound();
-            renderStartHeroSelector();
-            startHeroArt.innerHTML = `<img src="${HERO_ART[saveData.activeClass]}" alt="" class="hero-portrait-img" />` + getEnemyPortraitHtml(LEVELS[0].enemies[2]);
-            announceSR("تم اختيار شخصية " + c.name + ".", false);
-          });
-          startHeroSelect.appendChild(btn);
-        });
-      }
 
       // Initialize Start Screen
       goldDisplay.textContent = "🪙 " + saveData.gold + " ذهب";
       startHeroArt.innerHTML = `<img src="${HERO_ART[saveData.activeClass] || HERO_ART.knight}" alt="" class="hero-portrait-img" />` + getEnemyPortraitHtml(LEVELS[0].enemies[2]);
-      renderStartHeroSelector();
       updateDailyBtnUI();
       updateResumeBtnUI();
       applyScreenReaderModeUI();
