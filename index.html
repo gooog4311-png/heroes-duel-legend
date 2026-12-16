@@ -4510,6 +4510,7 @@
               goldDisplay.textContent = "🪙 " + saveData.gold + " ذهب";
               applyScreenReaderModeUI();
               updateResumeBtnUI();
+              updateStartSeasonButtonsUI();
               renderAchievements();
               showToast("✅ تم استيراد التقدم بنجاح!");
               announceSR("تم استيراد التقدم بنجاح.", true);
@@ -4551,7 +4552,6 @@
       }
 
       function isEncounterUnlocked(lvlIdx, enmIdx, anchor) {
-        if (lvlIdx === 10 && enmIdx === 0) return true; // Season 2 entry is directly accessible
         if (lvlIdx < anchor.furthestLvl) return true;
         if (lvlIdx === anchor.furthestLvl && enmIdx <= anchor.furthestEnm) return true;
         return false;
@@ -4583,7 +4583,9 @@
             tBtn.className = "shop-tab";
             tBtn.setAttribute("role", "tab");
             tBtn.setAttribute("aria-selected", String(mapSelectedSeason === sNum));
-            tBtn.textContent = sNum === 1 ? "⚔️ الموسم الأول (1–10)" : sNum === 2 ? "👑 الموسم الثاني (11–20)" : sNum === 3 ? "🌑 الموسم الثالث (21–30)" : "❄️ الموسم الرابع (31–40)";
+            const sUnlocked = sNum === 1 || (sNum === 2 && (saveData.season2Unlocked || anchor.furthestLvl >= 10)) || (sNum === 3 && (saveData.season3Unlocked || anchor.furthestLvl >= 20)) || (sNum === 4 && (saveData.season4Unlocked || anchor.furthestLvl >= 30));
+            const sBase = sNum === 1 ? "⚔️ الموسم الأول (1–10)" : sNum === 2 ? "👑 الموسم الثاني (11–20)" : sNum === 3 ? "🌑 الموسم الثالث (21–30)" : "❄️ الموسم الرابع (31–40)";
+            tBtn.textContent = sUnlocked ? sBase : "🔒 " + sBase;
             tBtn.addEventListener("click", () => {
               mapSelectedSeason = sNum;
               renderLevelsMap(false);
@@ -4603,7 +4605,7 @@
 
             const isCurrent = idx === anchor.stoppedLvl;
             const isCompleted = idx < anchor.furthestLvl;
-            const isUnlocked = idx <= anchor.furthestLvl || idx === 10;
+            const isUnlocked = idx <= anchor.furthestLvl;
 
             const btn = document.createElement("button");
             btn.type = "button";
@@ -4938,9 +4940,66 @@
       resumeRunBtn.addEventListener("click", resumeSavedAdventure);
       startTutorialBtn.addEventListener("click", () => beginAdventure(true));
       startDirectBtn.addEventListener("click", () => beginAdventure(false, 0));
-      startSeason2Btn.addEventListener("click", () => beginAdventure(false, 10));
-      startSeason3Btn.addEventListener("click", () => beginAdventure(false, 20));
-      startSeason4Btn.addEventListener("click", () => beginAdventure(false, 30));
+      function isSeasonUnlocked(sNum) {
+        const anchor = getProgressAnchor();
+        if (sNum === 1) return true;
+        if (sNum === 2) return !!(saveData.season2Unlocked || anchor.furthestLvl >= 10);
+        if (sNum === 3) return !!(saveData.season3Unlocked || anchor.furthestLvl >= 20);
+        if (sNum === 4) return !!(saveData.season4Unlocked || anchor.furthestLvl >= 30);
+        return false;
+      }
+
+      function updateStartSeasonButtonsUI() {
+        const s2 = isSeasonUnlocked(2);
+        const s3 = isSeasonUnlocked(3);
+        const s4 = isSeasonUnlocked(4);
+
+        startSeason2Btn.textContent = s2
+          ? "👑 ابدأ الموسم الثاني: إنقاذ الأميرة (المستويات 11 إلى 20)"
+          : "🔒 الموسم الثاني: إنقاذ الأميرة (يُفتح بعد إكمال الموسم الأول)";
+        startSeason2Btn.classList.toggle("is-locked", !s2);
+        if (s2) startSeason2Btn.removeAttribute("aria-disabled");
+        else startSeason2Btn.setAttribute("aria-disabled", "true");
+
+        startSeason3Btn.textContent = s3
+          ? "🌑 ابدأ الموسم الثالث: عصر الظلام (المستويات 21 إلى 30)"
+          : "🔒 الموسم الثالث: عصر الظلام (يُفتح بعد إكمال الموسم الثاني)";
+        startSeason3Btn.classList.toggle("is-locked", !s3);
+        if (s3) startSeason3Btn.removeAttribute("aria-disabled");
+        else startSeason3Btn.setAttribute("aria-disabled", "true");
+
+        startSeason4Btn.textContent = s4
+          ? "❄️ ابدأ الموسم الرابع: مملكة الجليد الأبدية (المستويات 31 إلى 40)"
+          : "🔒 الموسم الرابع: مملكة الجليد الأبدية (يُفتح بعد إكمال الموسم الثالث)";
+        startSeason4Btn.classList.toggle("is-locked", !s4);
+        if (s4) startSeason4Btn.removeAttribute("aria-disabled");
+        else startSeason4Btn.setAttribute("aria-disabled", "true");
+      }
+
+      startSeason2Btn.addEventListener("click", () => {
+        if (!isSeasonUnlocked(2)) {
+          showToast("🔒 أكمل الموسم الأول (المستوى 10) لفتح الموسم الثاني!");
+          announceSR("الموسم الثاني مغلق. أكمل الموسم الأول أولًا لفتحه.", true);
+          return;
+        }
+        beginAdventure(false, 10);
+      });
+      startSeason3Btn.addEventListener("click", () => {
+        if (!isSeasonUnlocked(3)) {
+          showToast("🔒 أكمل الموسم الثاني (المستوى 20) لفتح الموسم الثالث!");
+          announceSR("الموسم الثالث مغلق. أكمل الموسم الثاني أولًا لفتحه.", true);
+          return;
+        }
+        beginAdventure(false, 20);
+      });
+      startSeason4Btn.addEventListener("click", () => {
+        if (!isSeasonUnlocked(4)) {
+          showToast("🔒 أكمل الموسم الثالث (المستوى 30) لفتح الموسم الرابع!");
+          announceSR("الموسم الرابع مغلق. أكمل الموسم الثالث أولًا لفتحه.", true);
+          return;
+        }
+        beginAdventure(false, 30);
+      });
       skipTutorialBtn.addEventListener("click", () => {
         tutorialStep = 0;
         updateButtonsState();
@@ -4991,6 +5050,7 @@
       startHeroArt.innerHTML = `<img src="${HERO_ART[saveData.activeClass] || HERO_ART.knight}" alt="" class="hero-portrait-img" />` + getEnemyPortraitHtml(LEVELS[0].enemies[2]);
       updateDailyBtnUI();
       updateResumeBtnUI();
+      updateStartSeasonButtonsUI();
       applyScreenReaderModeUI();
 
       // Splash Screen Handling & TalkBack Launch Announcement
