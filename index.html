@@ -350,6 +350,39 @@
       transition: background 0.6s ease;
     }
 
+    .arena-stage.low-hp-danger {
+      border-color: rgba(248, 113, 113, 0.85);
+      animation: lowHpPulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes lowHpPulse {
+      0%, 100% { box-shadow: inset 0 0 24px rgba(239, 68, 68, 0.25); }
+      50% { box-shadow: inset 0 0 46px rgba(239, 68, 68, 0.55); }
+    }
+
+    .arena-stage.crit-flash::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(250, 204, 21, 0.28) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 5;
+      animation: critFlashFade 0.36s ease-out forwards;
+    }
+
+    @keyframes critFlashFade {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .arena-stage.low-hp-danger,
+      .fighter-slot.idle .hero-portrait-img,
+      main.game-shell.shake {
+        animation: none !important;
+      }
+    }
+
     .arena-scenery {
       position: absolute;
       inset: 0;
@@ -732,7 +765,7 @@
 
     .shop-tabs {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(2, 1fr);
       gap: 6px;
       margin-bottom: 12px;
     }
@@ -2293,14 +2326,116 @@
         }
       }
 
+      const slashArcs = [];
+      const shockwaves = [];
+      let comboStreak = 0;
+
+      function triggerHaptic(pattern) {
+        try {
+          if (!isMuted && navigator && typeof navigator.vibrate === "function") {
+            navigator.vibrate(pattern);
+          }
+        } catch (_) {}
+      }
+
+      function triggerCritFlash() {
+        arenaStage.classList.remove("crit-flash");
+        void arenaStage.offsetWidth;
+        arenaStage.classList.add("crit-flash");
+        setTimeout(() => arenaStage.classList.remove("crit-flash"), 380);
+      }
+
+      function spawnSlashArc(side, color, isCrit) {
+        resizeFxCanvas();
+        const w = fxCanvas.width || 500;
+        const h = fxCanvas.height || 200;
+        const cx = side === "hero" ? w * 0.76 : w * 0.24;
+        const cy = h * 0.52;
+        slashArcs.push({
+          x: cx,
+          y: cy,
+          radius: isCrit ? 48 : 34,
+          startAngle: side === "hero" ? Math.PI * 0.75 : -Math.PI * 0.25,
+          endAngle: side === "hero" ? Math.PI * 1.45 : Math.PI * 0.45,
+          color: color || "#facc15",
+          width: isCrit ? 6 : 4,
+          life: 1
+        });
+        if (!fxRunning) {
+          fxRunning = true;
+          requestAnimationFrame(stepParticles);
+        }
+      }
+
+      function spawnShockwave(side, color, maxR) {
+        resizeFxCanvas();
+        const w = fxCanvas.width || 500;
+        const h = fxCanvas.height || 200;
+        const cx = side === "hero" ? w * 0.76 : w * 0.24;
+        const cy = h * 0.55;
+        shockwaves.push({
+          x: cx,
+          y: cy,
+          r: 10,
+          maxR: maxR || 52,
+          color: color || "#38bdf8",
+          life: 1
+        });
+        if (!fxRunning) {
+          fxRunning = true;
+          requestAnimationFrame(stepParticles);
+        }
+      }
+
       function stepParticles() {
         fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+        for (let i = shockwaves.length - 1; i >= 0; i -= 1) {
+          const s = shockwaves[i];
+          s.r += (s.maxR - s.r) * 0.22;
+          s.life -= 0.06;
+          if (s.life <= 0) shockwaves.splice(i, 1);
+          else {
+            fxCtx.save();
+            fxCtx.globalAlpha = s.life * 0.85;
+            fxCtx.strokeStyle = s.color;
+            fxCtx.lineWidth = 3 * s.life;
+            fxCtx.beginPath();
+            fxCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            fxCtx.stroke();
+            fxCtx.restore();
+          }
+        }
+
+        for (let i = slashArcs.length - 1; i >= 0; i -= 1) {
+          const a = slashArcs[i];
+          a.life -= 0.085;
+          if (a.life <= 0) slashArcs.splice(i, 1);
+          else {
+            fxCtx.save();
+            fxCtx.globalAlpha = a.life;
+            fxCtx.strokeStyle = a.color;
+            fxCtx.lineWidth = a.width * a.life;
+            fxCtx.lineCap = "round";
+            fxCtx.shadowColor = a.color;
+            fxCtx.shadowBlur = 12;
+            fxCtx.beginPath();
+            fxCtx.arc(a.x, a.y, a.radius, a.startAngle, a.endAngle);
+            fxCtx.stroke();
+            fxCtx.restore();
+          }
+        }
+
         for (let i = particles.length - 1; i >= 0; i -= 1) {
           const p = particles[i];
           p.x += p.vx;
           p.y += p.vy;
-          p.vy += 0.14;
-          p.life -= 0.035;
+          if (!p.ambient) {
+            p.vy += 0.14;
+            p.life -= 0.035;
+          } else {
+            p.life -= 0.008;
+          }
           if (p.life <= 0) particles.splice(i, 1);
           else {
             fxCtx.globalAlpha = p.life;
@@ -2311,7 +2446,7 @@
           }
         }
         fxCtx.globalAlpha = 1;
-        if (particles.length > 0) requestAnimationFrame(stepParticles);
+        if (particles.length > 0 || slashArcs.length > 0 || shockwaves.length > 0) requestAnimationFrame(stepParticles);
         else fxRunning = false;
       }
 
@@ -2823,6 +2958,69 @@
         else if (!document.hidden && audioCtx && audioCtx.state === "suspended" && (isMusicOn || !isMuted)) audioCtx.resume().catch(() => {});
       });
 
+      // External Orchestral Soundtrack & Stingers (with seamless fallback to synthesized Web Audio)
+      const EXTERNAL_BGM_FILES = {
+        forest: "assets/audio/bgm_forest.mp3",
+        s2_frontier: "assets/audio/bgm_forest.mp3",
+        fire: "assets/audio/bgm_boss.mp3",
+        s2_boss: "assets/audio/bgm_boss.mp3",
+        s3_boss: "assets/audio/bgm_boss.mp3",
+        s4_boss: "assets/audio/bgm_boss.mp3",
+        quad_battle: "assets/audio/bgm_boss.mp3",
+        s4_ice: "assets/audio/bgm_ice.mp3",
+        ice: "assets/audio/bgm_ice.mp3",
+        s3_dark: "assets/audio/bgm_dark.mp3",
+        tower: "assets/audio/bgm_dark.mp3",
+        cave: "assets/audio/bgm_dark.mp3",
+        ruins: "assets/audio/bgm_dark.mp3"
+      };
+      const EXTERNAL_SFX_FILES = {
+        victory: "assets/audio/sfx_victory.mp3",
+        defeat: "assets/audio/sfx_defeat.mp3"
+      };
+      const decodedExternalCache = new Map();
+
+      async function loadExternalAudioBuffer(url) {
+        if (!url || !audioCtx) return null;
+        if (decodedExternalCache.has(url)) return decodedExternalCache.get(url);
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error("not found");
+          const arr = await res.arrayBuffer();
+          const buf = await audioCtx.decodeAudioData(arr);
+          decodedExternalCache.set(url, buf);
+          return buf;
+        } catch (_) {
+          decodedExternalCache.set(url, null);
+          return null;
+        }
+      }
+
+      async function playExternalStinger(kind) {
+        if (isMuted) return false;
+        const url = EXTERNAL_SFX_FILES[kind];
+        if (!url || !ensureAudio()) return false;
+        const buf = await loadExternalAudioBuffer(url);
+        if (!buf || !audioCtx || !masterOut || isMuted) return false;
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        const g = audioCtx.createGain();
+        g.gain.value = 0.78;
+        src.connect(g);
+        g.connect(masterOut);
+        src.start(0);
+        return true;
+      }
+
+      async function getBestSoundtrackBuffer(biomeKey) {
+        const extUrl = EXTERNAL_BGM_FILES[biomeKey];
+        if (extUrl) {
+          const extBuf = await loadExternalAudioBuffer(extUrl);
+          if (extBuf) return extBuf;
+        }
+        return buildBiomeSoundtrackBuffer(biomeKey);
+      }
+
       function syncMusicState() {
         const shouldPlay = isMusicOn && audioCtx && audioCtx.state === "running" && musicOut && !activeModal && !document.hidden && battleState !== "start";
         if (!shouldPlay) {
@@ -2850,7 +3048,7 @@
 
         if (biomeKey !== currentMusicKey) {
           currentMusicKey = biomeKey;
-          buildBiomeSoundtrackBuffer(biomeKey).then((buf) => {
+          getBestSoundtrackBuffer(biomeKey).then((buf) => {
             if (!buf || currentMusicKey !== biomeKey || !audioCtx || !musicOut || !isMusicOn || activeModal || battleState === "start") return;
             if (currentMusicSource) {
               try { currentMusicSource.stop(); } catch (e) {}
@@ -2863,6 +3061,37 @@
             currentMusicSource = s;
           });
         }
+      }
+
+      // Ambient Season Weather (lightweight, respects prefers-reduced-motion)
+      const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!prefersReducedMotion) {
+        setInterval(() => {
+          if (document.hidden || activeModal || battleState !== "playing") return;
+          if (particles.length > 42) return;
+          const lvl = currentLevel();
+          if (!lvl) return;
+          resizeFxCanvas();
+          const w = fxCanvas.width || 500;
+          const h = fxCanvas.height || 200;
+          const isIce = lvl.theme === "ice" || lvl.level > 30;
+          const isFire = lvl.theme === "fire" || (currentEnemy() && currentEnemy().isBoss);
+          const color = isIce ? "#e0f2fe" : isFire ? "#fb923c" : (lvl.level > 20 ? "#c084fc" : "#bef264");
+          particles.push({
+            x: Math.random() * w,
+            y: isFire ? h - 4 : 2,
+            vx: (Math.random() - 0.5) * 0.9,
+            vy: isFire ? -(0.8 + Math.random() * 1.1) : (0.5 + Math.random() * 0.9),
+            life: 0.95,
+            size: isIce ? 2.4 + Math.random() * 2.2 : 1.8 + Math.random() * 1.8,
+            color: color,
+            ambient: true
+          });
+          if (!fxRunning) {
+            fxRunning = true;
+            requestAnimationFrame(stepParticles);
+          }
+        }, 380);
       }
 
       function startMusicLoop() {
@@ -3078,19 +3307,25 @@
       }
 
       function playEnemyFallAndWinSound() {
-        playTone(180, 0.22, "sine", 0.20, 48, 0.75, false);
-        playSoftAir(0.20, 0.22, 950, 280, 0.50);
-        playTone(587.33, 0.14, "triangle", 0.48, 587.33, 0.52, true);
-        playTone(739.99, 0.14, "triangle", 0.60, 739.99, 0.52, true);
-        playTone(880.0, 0.16, "triangle", 0.72, 880.0, 0.55, true);
-        playTone(1174.66, 0.42, "triangle", 0.86, 1174.66, 0.62, true);
+        playExternalStinger("victory").then((ok) => {
+          if (ok) return;
+          playTone(180, 0.22, "sine", 0.20, 48, 0.75, false);
+          playSoftAir(0.20, 0.22, 950, 280, 0.50);
+          playTone(587.33, 0.14, "triangle", 0.48, 587.33, 0.52, true);
+          playTone(739.99, 0.14, "triangle", 0.60, 739.99, 0.52, true);
+          playTone(880.0, 0.16, "triangle", 0.72, 880.0, 0.55, true);
+          playTone(1174.66, 0.42, "triangle", 0.86, 1174.66, 0.62, true);
+        });
       }
 
       function playHeroFallSound() {
-        playTone(210, 0.24, "sine", 0.12, 52, 0.75, false);
-        playTone(587.33, 0.22, "triangle", 0.42, 523.25, 0.52, true);
-        playTone(493.88, 0.24, "triangle", 0.66, 440.0, 0.50, true);
-        playTone(349.23, 0.45, "triangle", 0.90, 293.66, 0.55, true);
+        playExternalStinger("defeat").then((ok) => {
+          if (ok) return;
+          playTone(210, 0.24, "sine", 0.12, 52, 0.75, false);
+          playTone(587.33, 0.22, "triangle", 0.42, 523.25, 0.52, true);
+          playTone(493.88, 0.24, "triangle", 0.66, 440.0, 0.50, true);
+          playTone(349.23, 0.45, "triangle", 0.90, 293.66, 0.55, true);
+        });
       }
 
       function playEnemyRoar() {
@@ -3314,6 +3549,7 @@
         const cls = activeClassObj();
 
         arenaStage.style.background = lvl.bg;
+        arenaStage.classList.toggle("low-hp-danger", battleState === "playing" && heroHp > 0 && (heroHp / Math.max(1, heroMaxHp)) <= 0.25);
         arenaScenery.innerHTML = getScenerySvg(lvl.theme);
         heroSlot.innerHTML = `<img src="${HERO_ART[cls.id] || HERO_ART.knight}" alt="" class="hero-portrait-img" />`;
         enemySlot.innerHTML = getEnemyPortraitHtml(enemy);
@@ -3351,6 +3587,12 @@
           const b = document.createElement("span");
           b.className = "badge badge-warn";
           b.textContent = "⚔️ شحنة هجوم (+" + heroNextHitBonus + ")";
+          heroBadges.appendChild(b);
+        }
+        if (comboStreak >= 2) {
+          const b = document.createElement("span");
+          b.className = "badge badge-warn";
+          b.textContent = "🔥 سلسلة: " + comboStreak;
           heroBadges.appendChild(b);
         }
         if (heroBurnTurns > 0) {
@@ -3727,9 +3969,12 @@
             heroEnergy = Math.min(heroMaxEnergy, heroEnergy + 1);
             enemyEnergy = 0;
             incoming = Math.max(0, Math.floor(incoming * 0.15));
+            comboStreak += 1;
             showFloatingText(heroSlot, "صد مثالي!", "#38bdf8");
             showFloatingText(enemySlot, "-" + reflected, "#fbbf24");
             spawnParticles("hero", "#38bdf8", 18);
+            spawnShockwave("hero", "#38bdf8", 56);
+            triggerHaptic([18, 22, 32]);
             extraNotes.push("صدّ مثالي! عكست " + reflected + " ضرر للعدو وحميت طاقتك.");
           } else {
             incoming = Math.max(0, Math.floor(incoming * 0.2));
@@ -3749,8 +3994,11 @@
           }
 
           if (incoming > 0) {
+            if (usedHeavyThisTurn) comboStreak = 0;
             showFloatingText(heroSlot, "-" + incoming, "#f87171");
             spawnParticles("hero", "#f87171", 14);
+            spawnSlashArc("hero", "#f87171", usedHeavyThisTurn);
+            triggerHaptic(usedHeavyThisTurn ? [35, 25, 50] : 14);
           }
 
           if (usedHeavyThisTurn) enemyEnergy = 0;
@@ -3888,8 +4136,17 @@
         animateSlot(heroSlot, "lunge-hero", 280);
         animateSlot(enemySlot, "hit-flash", 340);
         if (isCrit || isSpecial) triggerShake();
+        comboStreak += 1;
         showFloatingText(enemySlot, (isCrit ? "حرجة -" : "-") + finalDmg, isCrit ? "#facc15" : sw.color);
         spawnParticles("enemy", isCrit ? "#facc15" : sw.color, isCrit ? 24 : 15);
+        spawnSlashArc("enemy", isCrit ? "#facc15" : sw.color, isCrit || isSpecial);
+        if (isCrit || isSpecial) {
+          spawnShockwave("enemy", "#facc15", 54);
+          triggerCritFlash();
+          triggerHaptic([22, 28, 42]);
+        } else {
+          triggerHaptic(15);
+        }
 
         if (sw.id === "crimson") enemyBurnTurns = Math.max(enemyBurnTurns, 2);
         if (sw.id === "ice" || sw.id === "snowBlade") enemyChilled = true;
@@ -3979,6 +4236,8 @@
         heroHp = Math.min(heroMaxHp, heroHp + healVal);
         showFloatingText(heroSlot, "+" + healVal, "#4ade80");
         spawnParticles("hero", "#4ade80", 16);
+        spawnShockwave("hero", "#34d399", 44);
+        triggerHaptic(12);
         finishEnemyTurn("شربت جرعة الشفاء واستعدت +" + healVal + " صحة.", false);
       });
 
@@ -4150,7 +4409,7 @@
         const modalCard = shopModal.querySelector(".modal-card");
         if (modalCard) modalCard.scrollTop = 0;
         if (announceChange) {
-          const names = { heroes: "قسم الأبطال", upgrades: "قسم المشتريات والترقيات", swords: "قسم ترسانة السيوف" };
+          const names = { heroes: "قسم الأبطال", upgrades: "قسم المشتريات والترقيات", swords: "قسم ترسانة السيوف", pets: "قسم الحيوانات المرافقة" };
           announceSR("تم فتح " + (names[tabId] || "المتجر") + ".", false);
         }
       }
@@ -4401,7 +4660,7 @@
               : canAfford
               ? "متاح للشراء مقابل " + s.cost + " ذهب"
               : "مقفل، يحتاج " + s.cost + " ذهب ورصيدك " + saveData.gold + " ذهب";
-            btn.setAttribute("aria-label", "سيف " + (idx + 1) + " من " + SWORDS.length + ": " + s.name + "، " + srState + "، يضيف " + s.dmg + " ضرر. " + s.desc);
+            btn.setAttribute("aria-label", "سيف " + (idx + 1) + " من " + Object.keys(SWORDS).length + ": " + s.name + "، " + srState + "، يضيف " + s.dmg + " ضرر. " + s.desc);
 
             btn.addEventListener("click", () => {
               if (active) {
@@ -5081,7 +5340,7 @@
       setTimeout(dismissSplash, 2600);
 
       // Register Service Worker for Offline & PWA Support
-      if ("serviceWorker" in navigator) {
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
         navigator.serviceWorker.register("sw.js").catch(() => {});
       }
     })();
