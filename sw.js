@@ -1,90 +1,61 @@
-// Service Worker — مبارزة الأبطال
-// Bump CACHE_VERSION whenever core files change to refresh the cache.
-const CACHE_VERSION = 'v1';
-const CORE_CACHE = `core-${CACHE_VERSION}`;
-const RUNTIME_CACHE = `runtime-${CACHE_VERSION}`;
-
-const CORE_ASSETS = [
-  './',
-  './index.html',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+const CACHE_NAME = "heroes-duel-legend-v5";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./game.js",
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./icon-maskable-192.png",
+  "./icon-maskable-512.png",
+  "./assets/audio/bgm_boss.mp3",
+  "./assets/audio/bgm_dark.mp3",
+  "./assets/audio/bgm_forest.mp3",
+  "./assets/audio/bgm_ice.mp3",
+  "./assets/audio/sfx_crit.mp3",
+  "./assets/audio/sfx_defeat.mp3",
+  "./assets/audio/sfx_enemy_fall.mp3",
+  "./assets/audio/sfx_heal.mp3",
+  "./assets/audio/sfx_hit.mp3",
+  "./assets/audio/sfx_hurt.mp3",
+  "./assets/audio/sfx_parry.mp3",
+  "./assets/audio/sfx_pet_bear.mp3",
+  "./assets/audio/sfx_pet_falcon.mp3",
+  "./assets/audio/sfx_pet_phoenix.mp3",
+  "./assets/audio/sfx_pet_wolf.mp3",
+  "./assets/audio/sfx_victory.mp3"
 ];
 
-self.addEventListener('install', (event) => {
+self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CORE_CACHE)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
   );
 });
 
-self.addEventListener('activate', (event) => {
+self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(
+    caches.keys().then((keys) =>
+      Promise.all(
         keys
-          .filter((key) => key !== CORE_CACHE && key !== RUNTIME_CACHE)
-          .map((key) => caches.delete(key))
-      ))
-      .then(() => self.clients.claim())
+          .filter((k) => k.startsWith("heroes-duel-legend-") && k !== CACHE_NAME)
+          .map((k) => caches.delete(k))
+      )
+    ).then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
-
-  // Pages: network first so updates show up, cached copy when offline.
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CORE_CACHE).then((cache) => cache.put('./index.html', copy));
-          return response;
-        })
-        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
-    );
-    return;
-  }
-
-  // Google Fonts: serve from cache, refresh in the background.
-  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
-    event.respondWith(
-      caches.open(RUNTIME_CACHE).then((cache) =>
-        cache.match(request).then((cached) => {
-          const network = fetch(request)
-            .then((response) => {
-              if (response && (response.ok || response.type === 'opaque')) {
-                cache.put(request, response.clone());
-              }
-              return response;
-            })
-            .catch(() => cached);
-          return cached || network;
-        })
-      )
-    );
-    return;
-  }
-
-  // Same-origin files: cache first, then network (and store the result).
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        if (cached) return cached;
-        return fetch(request).then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        });
-      })
-    );
-  }
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request).then((res) => {
+      if (res && res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+      }
+      return res;
+    }).catch(() => caches.match("./index.html")))
+  );
 });
